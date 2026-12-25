@@ -1,0 +1,79 @@
+:root {
+  /* Desk & Navigation */
+  --bg-desk: #F5F1E8;
+  --bg-desk-glow: #FCF9F2;
+  --bg-topbar: rgba(252, 249, 243, 0.92);
+  --border-topbar: #E9E1D6;
+
+  /* Cover Linen & Ribbon */
+  --cover-linen: #DFC1BF;
+  --cover-linen-dark: #C9A7A5;
+  --cover-linen-highlight: #EDD8D7;
+  --ribbon-ivory: #F6EFE5;
+  --ribbon-highlight: #FFFDF9;
+  --ribbon-shadow: #DDD0C2;
+
+  /* Paper & Cards */
+  --paper-cream: #FAF5EB;
+  --paper-card: #FCF8F0;
+  --paper-polka: #EEDAD5;
+  --paper-dotgrid: #E2D6C6;
+  --slot-empty: #ECE5DA;
+
+  /* Scrapbook Accents */
+  --mount-blush: #DFC4C1;
+  --mount-sage: #C9C7BC;
+  --tape-gingham: #E7BFC3;
+  --tape-kraft: #E5D8C5;
+  --accent-rose: #E39CA3;
+  --accent-rose-deep: #CC7A83;
+
+  /* Typography Ink */
+  --ink-primary: #3D322C;
+  --ink-muted: #7A6B62;
+  --ink-soft: #9B8B81;
+
+  /* Shadows & Radii */
+  --shadow-book: 0 24px 54px rgba(74, 53, 45, 0.16), 0 8px 20px rgba(74, 53, 45, 0.08);
+  --shadow-card: 0 22px 48px rgba(58, 42, 36, 0.24), 0 6px 16px rgba(58, 42, 36, 0.12);
+  --shadow-pill: 0 6px 18px rgba(74, 53, 45, 0.11);
+  --shadow-photo: 0 4px 12px rgba(74, 53, 45, 0.13);
+
+  /* Fonts */
+  --font-ui: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --font-handwriting-default: 'Ma Shan Zheng', 'Caveat', cursive;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  background-color: var(--bg-desk);
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
