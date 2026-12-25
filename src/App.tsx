@@ -381,7 +381,6 @@ export function App() {
         cover={album.cover}
         onClose={() => setIsSettingsOpen(false)}
         onUpdateCover={updateCover}
-        onImportAlbum={importAlbum}
         onResetToSample={resetToSample}
         onOpenInstallGuide={() => setIsInstallGuideOpen(true)}
         onNotify={showToast}

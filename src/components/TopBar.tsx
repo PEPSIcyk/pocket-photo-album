@@ -158,17 +158,19 @@ export function TopBar({
                 data-testid="toc-btn"
               >
                 <LayoutGrid size={15} />
-                <span>全部</span>
+                <span>目录</span>
               </button>
-              <button
-                type="button"
-                className="top-bar__btn top-bar__btn--accent"
-                onClick={onQuickAdd}
-                data-testid="quick-add-btn"
-              >
-                <Plus size={15} />
-                <span>添加</span>
-              </button>
+              {isDesktop && (
+                <button
+                  type="button"
+                  className="top-bar__btn top-bar__btn--accent"
+                  onClick={onQuickAdd}
+                  data-testid="quick-add-btn"
+                >
+                  <Plus size={15} />
+                  <span>添加</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="top-bar__btn"
@@ -185,7 +187,7 @@ export function TopBar({
                 data-testid="close-book-btn"
               >
                 <X size={15} />
-                <span>关闭</span>
+                <span>封面</span>
               </button>
             </>
           )}
@@ -220,34 +222,34 @@ export function TopBar({
 
       {!isSharePreview && hasPresetUpdate && (
         <div className="share-preview-banner" role="status" data-testid="preset-update-banner">
-          <span>发现公网相册有新内容更新，要同步到你的手机吗？</span>
+          <span>有新照片更新啦</span>
           <div className="share-preview-banner__actions">
             <button
               type="button"
               className="pill-btn pill-btn--primary"
-              style={{ minHeight: 44, padding: '6px 14px', fontSize: 13 }}
+              style={{ minHeight: 40, padding: '6px 14px', fontSize: 13 }}
               onClick={onMergePresetUpdate}
               data-testid="merge-preset-btn"
             >
-              合并新照片（保留我的）
+              合并新照片
             </button>
             <button
               type="button"
               className="pill-btn"
-              style={{ minHeight: 44, padding: '6px 14px', fontSize: 13 }}
+              style={{ minHeight: 40, padding: '6px 12px', fontSize: 13 }}
               onClick={onReplacePresetUpdate}
               data-testid="replace-preset-btn"
             >
-              替换为最新版
+              全部换新
             </button>
             <button
               type="button"
               className="pill-btn"
-              style={{ minHeight: 44, padding: '6px 14px', fontSize: 13 }}
+              style={{ minHeight: 40, padding: '6px 12px', fontSize: 13 }}
               onClick={onDismissPresetUpdate}
               data-testid="dismiss-preset-btn"
             >
-              稍后
+              暂不
             </button>
           </div>
         </div>

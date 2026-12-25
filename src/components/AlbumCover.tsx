@@ -334,7 +334,7 @@ export function AlbumCover({
           }}
         >
           <Smartphone size={14} />
-          <span>添加到手机桌面（App 体验）</span>
+          <span>放到手机桌面</span>
         </button>
       )}
     </div>

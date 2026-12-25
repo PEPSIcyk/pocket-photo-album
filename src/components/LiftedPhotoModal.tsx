@@ -640,7 +640,7 @@ export function LiftedPhotoModal({
               data-testid="edit-photo-btn"
             >
               <Pencil size={14} />
-              <span>编辑</span>
+              <span>修改</span>
             </button>
             <button
               type="button"
@@ -659,7 +659,7 @@ export function LiftedPhotoModal({
             onClick={onPutBack}
             data-testid="put-back-btn"
           >
-            放回原页
+            放回
           </button>
         </div>
       </div>

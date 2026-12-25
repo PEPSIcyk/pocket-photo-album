@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
+  Check,
   Copy,
   Download,
   FileUp,
+  Globe,
   Link2,
   X,
 } from 'lucide-react';
@@ -23,12 +24,43 @@ export interface ShareModalProps {
   onNotify: (message: string) => void;
 }
 
+const DEFAULT_PUBLIC_URL = 'https://pepsicyk.github.io/pocket-photo-album/';
+
 function sanitizeFileName(name: string): string {
   const cleaned = name
     .trim()
     .replace(/[\\/:*?"<>|]/g, '-')
     .replace(/\s+/g, '-');
   return cleaned.length > 0 ? cleaned : 'pocket-photo-album';
+}
+
+function isLocalDevHost(): boolean {
+  if (!import.meta.env.DEV || typeof window === 'undefined') {
+    return false;
+  }
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
+async function tryCopyText(text: string, fallbackInput?: HTMLInputElement | null): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall back to execCommand below
+  }
+  try {
+    if (fallbackInput) {
+      fallbackInput.focus();
+      fallbackInput.select();
+      return document.execCommand('copy');
+    }
+  } catch {
+    // ignore
+  }
+  return false;
 }
 
 export function ShareModal({
@@ -40,42 +72,122 @@ export function ShareModal({
 }: ShareModalProps) {
   const [shareUrl, setShareUrl] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [usedCompactImages, setUsedCompactImages] = useState(false);
   const [exceedsWarning, setExceedsWarning] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+
+  const [canLocalPublish, setCanLocalPublish] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
+
   const linkInputRef = useRef<HTMLInputElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setShareUrl('');
-    setUsedCompactImages(false);
     setExceedsWarning(false);
     setErrorMessage(null);
     setIsGenerating(false);
     setIsImporting(false);
+    setIsPublishing(false);
+    setPublishedUrl(null);
   }, [isOpen, album.updatedAt]);
+
+  useEffect(() => {
+    if (!isOpen || !isLocalDevHost()) {
+      setCanLocalPublish(false);
+      return;
+    }
+    let cancelled = false;
+    fetch('/__local_api/status', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean } | null) => {
+        if (!cancelled) {
+          setCanLocalPublish(Boolean(data?.ok));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCanLocalPublish(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   if (!isOpen) {
     return null;
   }
 
-  const handleGenerateLink = async () => {
+  const handleOneClickPublish = async () => {
+    setErrorMessage(null);
+    setIsPublishing(true);
+    try {
+      const response = await fetch('/__local_api/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: serializeAlbumFile(album),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        publicUrl?: string;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !data?.ok) {
+        const msg = data?.error || '发布没成功，请检查网络后再点一次';
+        setErrorMessage(msg);
+        onNotify(msg);
+        return;
+      }
+
+      const finalUrl = data.publicUrl || DEFAULT_PUBLIC_URL;
+      setPublishedUrl(finalUrl);
+      const copied = await tryCopyText(finalUrl);
+      onNotify(
+        copied
+          ? '发布成功！网址已复制，直接发给伴侣就行'
+          : '发布成功！点击按钮复制网址发给伴侣',
+      );
+    } catch {
+      const msg = '发布没成功，请检查网络后再点一次';
+      setErrorMessage(msg);
+      onNotify(msg);
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handleCopyPublishedUrl = async () => {
+    const target = publishedUrl || DEFAULT_PUBLIC_URL;
+    const copied = await tryCopyText(target);
+    onNotify(copied ? '网址已复制，直接粘贴发给伴侣就行！' : `请复制这个网址：${target}`);
+  };
+
+  const handleGenerateAndCopyLink = async () => {
     setErrorMessage(null);
     setIsGenerating(true);
     try {
       const baseUrl = `${window.location.origin}${window.location.pathname}`;
       const result = await encodeShareUrl(album, baseUrl);
       setShareUrl(result.url);
-      setUsedCompactImages(result.usedCompactImages);
       setExceedsWarning(result.exceedsChatLinkWarning);
-      onNotify('分享链接已生成，可点击复制发送给好友');
+
+      const copied = await tryCopyText(result.url, linkInputRef.current);
+      if (result.exceedsChatLinkWarning) {
+        onNotify('照片较多，建议点下面「发文件给伴侣」发微信更稳妥');
+      } else if (copied) {
+        onNotify('链接已复制，直接粘贴发给伴侣就行！');
+      } else {
+        onNotify('链接已生成，点一下输入框复制即可');
+      }
     } catch (err) {
       const msg =
         err instanceof ShareTooLargeError
-          ? err.message
-          : '生成分享链接失败，请尝试导出 .pocketalbum.json 文件分享';
+          ? '照片较多，建议点下面「发文件给伴侣」发微信更稳妥'
+          : '生成链接失败，试试点下面「发文件给伴侣」';
       setErrorMessage(msg);
       onNotify(msg);
     } finally {
@@ -83,31 +195,10 @@ export function ShareModal({
     }
   };
 
-  const handleCopyLink = async () => {
+  const handleCopyLinkAgain = async () => {
     if (!shareUrl) return;
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(shareUrl);
-      } else {
-        throw new Error('Clipboard API unavailable');
-      }
-      onNotify('分享链接已复制到剪贴板');
-    } catch {
-      try {
-        if (linkInputRef.current) {
-          linkInputRef.current.focus();
-          linkInputRef.current.select();
-          const copied = document.execCommand('copy');
-          if (copied) {
-            onNotify('分享链接已复制到剪贴板');
-            return;
-          }
-        }
-      } catch {
-        // Fallback notice below
-      }
-      onNotify('请长按或选中上方链接手动复制');
-    }
+    const copied = await tryCopyText(shareUrl, linkInputRef.current);
+    onNotify(copied ? '链接已复制，直接粘贴发给伴侣就行！' : '请长按输入框里的链接复制');
   };
 
   const handleExportFile = () => {
@@ -124,31 +215,9 @@ export function ShareModal({
       anchor.click();
       document.body.removeChild(anchor);
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onNotify('已导出 .pocketalbum.json 便携相册文件');
+      onNotify('文件已保存，直接发给伴侣就行');
     } catch {
-      const msg = '导出相册文件失败，请重试';
-      setErrorMessage(msg);
-      onNotify(msg);
-    }
-  };
-
-  const handleExportPresetFile = () => {
-    try {
-      const jsonText = serializeAlbumFile(album);
-      const blob = new Blob([jsonText], {
-        type: 'application/json;charset=utf-8',
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'default-album.json';
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onNotify('已导出 default-album.json，双击桌面「一键发布到公网」即可上线！');
-    } catch {
-      const msg = '导出公网发布包失败，请重试';
+      const msg = '保存文件失败，请再试一次';
       setErrorMessage(msg);
       onNotify(msg);
     }
@@ -168,14 +237,11 @@ export function ShareModal({
       const imported = parseAlbumFile(text);
       const ok = await onImportAlbum(imported);
       if (ok !== false) {
-        onNotify('已成功导入分享相册！');
+        onNotify('打开成功，已经换成这本相册啦！');
       }
       onClose();
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : '无法解析相册文件，请确认选择的是有效的 .pocketalbum.json 文件';
+    } catch {
+      const msg = '这个文件打不开，请确认选的是伴侣发来的相册文件';
       setErrorMessage(msg);
       onNotify(msg);
     } finally {
@@ -188,14 +254,14 @@ export function ShareModal({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="分享与导入相册"
+      aria-label="分享给伴侣"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="modal-panel" data-testid="share-modal">
         <div className="modal-panel__header">
-          <span>分享这份纪念册</span>
+          <span>分享给伴侣</span>
           <button
             type="button"
             className="top-bar__btn"
@@ -206,18 +272,7 @@ export function ShareModal({
           </button>
         </div>
 
-        <div className="modal-panel__body">
-          <p
-            style={{
-              margin: 0,
-              fontSize: '13.5px',
-              lineHeight: 1.55,
-              color: 'var(--ink-muted)',
-            }}
-          >
-            完整打包当前封面、所有照片、手写日记与字体设置，无需登录或上传服务器，打开链接或导入文件即可在任意设备还原全部互动体验。
-          </p>
-
+        <div className="modal-panel__body" style={{ gap: '12px' }}>
           {errorMessage && (
             <div
               role="alert"
@@ -235,7 +290,75 @@ export function ShareModal({
             </div>
           )}
 
-          {/* Share Link Card */}
+          {/* Local desktop editor: one-click publish to public site */}
+          {canLocalPublish && (
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '14px',
+                background: '#FDF5F5',
+                border: '1px solid #E7C6C9',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}
+            >
+              <button
+                type="button"
+                data-testid="one-click-publish-btn"
+                className="pill-btn pill-btn--primary"
+                disabled={isPublishing}
+                onClick={handleOneClickPublish}
+                style={{ width: '100%', justifyContent: 'center', minHeight: 48, fontSize: 15 }}
+              >
+                <Globe size={18} />
+                <span>{isPublishing ? '正在发布中…' : '一键发布给伴侣'}</span>
+              </button>
+
+              {isPublishing && (
+                <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', textAlign: 'center' }}>
+                  正在发布到网上，大约需要 20~40 秒，请稍候…
+                </div>
+              )}
+
+              {publishedUrl && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    paddingTop: '4px',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                      fontSize: '13px',
+                      color: '#3F6B4E',
+                      fontWeight: 500,
+                    }}
+                  >
+                    <Check size={15} />
+                    <span>发布成功！</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    onClick={handleCopyPublishedUrl}
+                    style={{ width: '100%', justifyContent: 'center' }}
+                  >
+                    <Copy size={15} />
+                    <span>一键复制公网网址发给伴侣</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* One-tap link copy (primary on phone/public) */}
           <div
             style={{
               padding: '14px',
@@ -247,177 +370,99 @@ export function ShareModal({
               gap: '10px',
             }}
           >
-            <div style={{ fontSize: '14px', fontWeight: 600 }}>
-              方式一：生成零后端分享链接
-            </div>
-            <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
-              适合直接发送网址，对方在浏览器打开即可查看并保存这份相册。
-            </div>
+            <button
+              type="button"
+              data-testid="generate-link-btn"
+              className={`pill-btn ${canLocalPublish ? '' : 'pill-btn--primary'}`}
+              disabled={isGenerating}
+              onClick={handleGenerateAndCopyLink}
+              style={{ width: '100%', justifyContent: 'center', minHeight: 48, fontSize: 15 }}
+            >
+              <Link2 size={17} />
+              <span>{isGenerating ? '正在打包…' : '一键复制链接发给伴侣'}</span>
+            </button>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              <button
-                type="button"
-                data-testid="generate-link-btn"
-                className="pill-btn pill-btn--primary"
-                disabled={isGenerating}
-                onClick={handleGenerateLink}
-              >
-                <Link2 size={16} />
-                <span>{isGenerating ? '正在打包链接…' : '生成分享链接'}</span>
-              </button>
-
-              {shareUrl && (
+            {shareUrl && (
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input
+                  ref={linkInputRef}
+                  data-testid="share-link-input"
+                  type="text"
+                  readOnly
+                  value={shareUrl}
+                  className="field-input"
+                  onFocus={(e) => e.currentTarget.select()}
+                  style={{
+                    flex: 1,
+                    fontSize: '12px',
+                    background: '#FAF6F0',
+                    padding: '8px 10px',
+                  }}
+                />
                 <button
                   type="button"
                   data-testid="copy-link-btn"
                   className="pill-btn"
-                  onClick={handleCopyLink}
+                  onClick={handleCopyLinkAgain}
+                  style={{ flexShrink: 0, padding: '8px 12px', fontSize: 12.5 }}
                 >
-                  <Copy size={16} />
-                  <span>复制链接</span>
+                  <Copy size={14} />
+                  <span>再复制一次</span>
                 </button>
-              )}
-            </div>
-
-            <input
-              ref={linkInputRef}
-              data-testid="share-link-input"
-              type="text"
-              readOnly
-              value={shareUrl}
-              placeholder="点击上方「生成分享链接」获取完整分享网址"
-              className="field-input"
-              onFocus={(e) => e.currentTarget.select()}
-              style={{
-                fontSize: '12.5px',
-                background: '#FAF6F0',
-                color: shareUrl ? 'var(--ink-primary)' : 'var(--ink-soft)',
-              }}
-            />
-
-            {usedCompactImages && (
-              <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                ✨ 已自动优化图片分享体积（本地原图保持高清不变）。
               </div>
             )}
 
             {exceedsWarning && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '8px',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  background: '#FEF7E8',
-                  border: '1px solid #EBD4A5',
-                  color: '#73531D',
-                  fontSize: '12.5px',
-                  lineHeight: 1.5,
-                }}
-              >
-                <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>
-                  当前分享链接超过 64KB，部分聊天软件（如微信）可能会截断超长网址。建议使用下方「导出相册文件 (.pocketalbum.json)」进行无损传输。
-                </span>
+              <div style={{ fontSize: '12.5px', color: '#7A5920', lineHeight: 1.45 }}>
+                照片较多，建议点下面「发文件给伴侣」发微信更稳妥。
               </div>
             )}
           </div>
 
-          {/* Portable File Export / Import Card */}
+          {/* Simple two-button file transfer row */}
           <div
             style={{
-              padding: '14px',
-              borderRadius: '14px',
-              background: '#FFFFFF',
-              border: '1px solid #E8DFD3',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '8px',
             }}
           >
-            <div style={{ fontSize: '14px', fontWeight: 600 }}>
-              方式二：导出 / 导入便携相册文件（无损离线）
-            </div>
-            <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
-              支持任意数量照片与高清原图，适合微信/隔空投送文件分享或本地备份。
-            </div>
+            <button
+              type="button"
+              data-testid="export-file-btn"
+              className="pill-btn"
+              onClick={handleExportFile}
+              style={{ justifyContent: 'center', padding: '10px 8px', fontSize: 13 }}
+            >
+              <Download size={15} />
+              <span>发文件给伴侣</span>
+            </button>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              <button
-                type="button"
-                data-testid="export-file-btn"
-                className="pill-btn"
-                onClick={handleExportFile}
-              >
-                <Download size={16} />
-                <span>导出相册文件 (.pocketalbum.json)</span>
-              </button>
-
-              <input
-                ref={importInputRef}
-                data-testid="import-file-input"
-                type="file"
-                accept=".json,.pocketalbum.json,application/json"
-                onChange={handleImportFile}
-                style={{
-                  position: 'absolute',
-                  width: '1px',
-                  height: '1px',
-                  opacity: 0,
-                  pointerEvents: 'none',
-                }}
-              />
-              <button
-                type="button"
-                className="pill-btn"
-                disabled={isImporting}
-                onClick={() => importInputRef.current?.click()}
-              >
-                <FileUp size={16} />
-                <span>{isImporting ? '正在导入…' : '导入分享相册'}</span>
-              </button>
-            </div>
+            <input
+              ref={importInputRef}
+              data-testid="import-file-input"
+              type="file"
+              accept=".json,.pocketalbum.json,application/json"
+              onChange={handleImportFile}
+              style={{
+                position: 'absolute',
+                width: '1px',
+                height: '1px',
+                opacity: 0,
+                pointerEvents: 'none',
+              }}
+            />
+            <button
+              type="button"
+              className="pill-btn"
+              disabled={isImporting}
+              onClick={() => importInputRef.current?.click()}
+              style={{ justifyContent: 'center', padding: '10px 8px', fontSize: 13 }}
+            >
+              <FileUp size={15} />
+              <span>{isImporting ? '打开中…' : '打开伴侣发来的文件'}</span>
+            </button>
           </div>
-
-          {/* Public Preset Publish Card */}
-          <div
-            style={{
-              padding: '14px',
-              borderRadius: '14px',
-              background: '#FDF7F6',
-              border: '1px solid #E9CFD0',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-            }}
-          >
-            <div style={{ fontSize: '14px', fontWeight: 600 }}>
-              方式三：发布给伴侣的公网高清版
-            </div>
-            <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-              1. 在电脑编辑好照片和日记后，点击下方按钮下载 <code>default-album.json</code>；
-              <br />
-              2. 双击桌面「一键发布到公网」图标，伴侣打开网址即可看到你的最新成品（同时保留她自己拍的照片）。
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              <button
-                type="button"
-                data-testid="export-publish-preset-btn"
-                className="pill-btn pill-btn--primary"
-                onClick={handleExportPresetFile}
-              >
-                <Download size={16} />
-                <span>导出公网发布包 default-album.json</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="modal-panel__footer">
-          <button type="button" className="pill-btn" onClick={onClose}>
-            完成
-          </button>
         </div>
       </div>
     </div>

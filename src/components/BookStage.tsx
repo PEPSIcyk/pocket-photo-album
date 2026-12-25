@@ -286,10 +286,11 @@ export function BookStage({
             type="button"
             className="top-bar__btn top-bar__btn--accent"
             onClick={onQuickAdd}
-            style={{ fontSize: 12.5, padding: '6px 12px' }}
+            data-testid="quick-add-btn"
+            style={{ fontSize: 13, padding: '6px 14px' }}
           >
             <Plus size={14} />
-            <span>添加照片</span>
+            <span>贴照片</span>
           </button>
 
           <button
